@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "scenc"
+version = "0.0.0"
+description = "From-scratch single-cell transformer: does rank value encoding discard expression magnitude that matters?"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+dependencies = [
+    "torch",
+    "anndata",
+    "scanpy",
+    "numpy",
+    "pandas",
+    "scikit-learn",
+]
+
+[project.optional-dependencies]
+dev = [
+    "pytest",
+    "ruff",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "--strict-markers"
+markers = [
+    "gpu: requires a CUDA GPU; deselect with -m \"not gpu\" (CI runs CPU-only)",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
