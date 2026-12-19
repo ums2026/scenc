@@ -74,13 +74,29 @@ on perturbation tasks. I want to test it myself rather than take it on faith.
 
 ## 3. Experimental design
 
-Two arms. **Identical transformer trunk, identical parameter count, identical data, identical step
-budget.** The only difference is the input representation.
+Two arms. **Identical transformer trunk, identical data, identical step budget.** The only
+difference is the input representation and its objective.
+
+Parameter counts cannot be *exactly* equal: Arm B carries a value-embedding table Arm A lacks. With
+weight tying on Arm A's head, the gap is the value table (~n_bins x 256, order 10k params) plus
+Arm B's small value head — under 0.2% of a ~10M parameter model. **Report both counts in the
+results table and do not compensate by shrinking either trunk.** Equalising by handicapping one
+arm's capacity would confound the thing being measured.
 
 - **Arm A — rank.** Rank value encoding. Genes sorted by median-normalized expression, zeros
   dropped, truncated to L. No value embeddings.
 - **Arm B — value.** Gene identity embedding + binned expression embedding, added element-wise.
   Same gene set, same truncation, adaptive per-cell binning.
+
+### Pretraining objectives (each arm uses the real model's objective)
+
+- **Arm A: masked gene identity prediction.** Mask positions in the rank sequence; predict which
+  gene was there. Head is **weight-tied to the gene embedding table**, so it adds no new parameters.
+- **Arm B: masked value prediction.** Mask expression values; predict the bin. Small head
+  (256 x n_bins).
+
+These are deliberately the authentic objectives of Geneformer and scGPT respectively. They are also
+why cross-arm loss comparison is meaningless — see below.
 
 ### The central methodological problem, and its resolution
 
@@ -97,11 +113,26 @@ project.
 ### Probes (identical for both arms, frozen encoder, linear head only)
 
 1. **Cell-type classification** on held-out cells. Macro-F1. Tests general representation quality.
-2. **Magnitude recovery** — predict total counts, and the expression of held-out genes, from the
-   cell embedding. *This is the direct test of the hypothesis.* If rank encoding discards magnitude,
-   Arm A should underperform here specifically.
+2. **Magnitude recovery — a manipulation check, not the headline.** Predict the expression value
+   of genes that *were present in the input sequence*, from the cell embedding. Arm A discarded
+   that magnitude by construction, so it should underperform. The purpose is to verify the arms
+   actually differ in the way the design claims. If Arm A matches Arm B here, something is wrong
+   with the tokenizer, not with the hypothesis.
+
+   Two traps, both of which must be handled explicitly:
+   - **Held-out genes must be removed from the input sequence** for both arms, before tokenization,
+     using the same held-out gene set. If they stay in the input, the probe measures whether the
+     token was copied through, not whether magnitude survived.
+   - **Total counts is a weak probe.** Library size correlates with the number of detected genes,
+     which both arms see as sequence length. Report it as secondary; do not treat it as evidence.
+
 3. **Perturbation delta** (optional, if time) — predict the expression change for a held-out
    perturbation.
+
+**Which probe answers the question.** Probe 2 establishes that the arms differ. Probes 1 and 3
+establish whether that difference *matters downstream*. A result where Arm A loses Probe 2 badly but
+ties on Probes 1 and 3 is the most informative possible outcome: magnitude is discarded, and it
+turns out not to matter for the tasks anyone cares about.
 
 ### Baselines (non-negotiable — without these the numbers mean nothing)
 
@@ -133,7 +164,11 @@ fast one. Most of the learning is in this step.
 ## 5. Data
 
 - Modest public scRNA-seq corpus, **200k–500k cells**, with cell-type labels for the probe.
-- Raw counts, no feature selection. Ensembl IDs. Total counts per cell retained for normalization.
+- Raw counts, Ensembl IDs, total counts per cell retained for normalization.
+- **Vocabulary is restricted to protein-coding genes globally** — a fixed, dataset-independent gene
+  list, as Geneformer does. This is *not* per-dataset feature selection: no HVG selection, no
+  dropping of genes based on variance in this corpus. The distinction matters because per-dataset
+  selection leaks dataset statistics into the representation; a fixed vocabulary does not.
 - Needs a gene median dictionary (nonzero median expression per gene across the corpus) computed
   once from the training split only — **not** from the full dataset, or the probe leaks.
 
@@ -175,7 +210,8 @@ the project.
 
 | # | Deliverable | Done when |
 |---|---|---|
-| **M0** | Repo, env, data download, split, gene median dict | Splits saved; medians computed from train only; test asserts no leakage |
+| **M0a** | Repo, env, CI, Makefile skeleton, ADR format, LICENSE | CI green on a smoke test; `make` targets exist |
+| **M0b** | Data download, splits, gene median dict, **checkpoint/resume utility** | Splits saved; medians computed from train only; test asserts no leakage; a run can be killed and resumed from Drive |
 | **M1** | **Attention implemented by hand** + tiny transformer trunk | Hand-rolled attention matches `nn.MultiheadAttention` to within float tolerance, proven by a test |
 | **M2** | Tokenizers for both arms | Round-trip tests; Arm A drops zeros and sorts correctly; Arm B bins per cell, equal-proportion |
 | **M3** | Training loop + **overfit check** | Model drives loss to ~0 on 100 cells. *Do not proceed until this passes.* |
@@ -240,12 +276,13 @@ Any deviation from this spec requires an entry. An unexplained deviation is a bu
 
 ## 10. Open questions
 
-1. Which corpus? Needs cell-type labels, moderate size, clean metadata.
-2. Mask rate for the pretraining objective — 15% by default, untested here.
-3. Should Arm B use scGPT's adaptive binning exactly, or fixed-width bins? (Adaptive, to match the
-   real design being tested.)
-4. Is the gene embedding table so dominant that both arms are mostly learning gene identity, and
-   the encoding barely matters? If so, that is itself the finding.
+1. ~~Which corpus~~ — resolved: Tabula Sapiens, per tissue. See section 5.
+2. Mask rate — 15% by default, untested here. Same rate for both arms.
+3. ~~Adaptive vs fixed bins~~ — resolved: adaptive, to match the real design being tested.
+4. **Is the gene embedding table so dominant that both arms mostly learn gene identity, and the
+   encoding barely matters?** Still open, and the most likely explanation for a null result. Worth
+   checking by comparing against a bag-of-genes baseline with no transformer at all.
+5. Number of bins for Arm B. scGPT's choice; pick one and record it in an ADR.
 
 ## 11. Today's target
 

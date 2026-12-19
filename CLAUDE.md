@@ -35,8 +35,9 @@ state-of-the-art. A null result is a successful outcome; not finishing is the on
    dataset leaks into the probes. There must be a test asserting this.
 
 6. **Every non-obvious choice gets an ADR** in `docs/decisions/NNN-short-title.md`, written at the
-   time of the decision, in the same commit as the code. Four lines: Decision, Why, Alternative
-   rejected. Any deviation from SPEC.md requires one. An unexplained deviation is a bug.
+   time of the decision, in the same commit as the code. Four fields: **Date, Decision, Why,
+   Alternative rejected.** Any deviation from SPEC.md requires one. An unexplained deviation is a
+   bug.
 
 7. **Commit per milestone**, message prefixed with the milestone: `M2: tokenizers for both arms`.
 
