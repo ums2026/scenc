@@ -1,0 +1,5 @@
+# 017 - Overfit gate: 100 cells, top 63 genes, fixed masks, plus a fresh-mask leakage check
+Date: 2026-12-20
+Decision: make pilot runs the full-size model (6 layers, 256, 4 heads) on 100 training cells cut to their top 63 genes (seq_len 64), with masks fixed at step 0, lr 1e-3, 20 warmup steps, and requires loss < 0.01 within 600 steps for BOTH arms; it then measures loss on masks the model never trained on, and fails if that is also below 0.1, exiting 1 on failure and 2 when the model cannot run at all.
+Why: SPEC 7.5 requires minutes on CPU, and L=512 costs 6 s/step versus 0.6 s at L=64, so cutting genes keeps the gate honest about the model while fitting the time budget; SPEC section 8 warns that loss going to zero can mean label leakage rather than learning, and only a second measurement distinguishes memorization from leakage.
+Alternative rejected: The full L=512 sequence (about an hour per arm on 4 CPU cores, so the gate would be skipped in practice); fewer layers or a smaller width (would no longer test the model that actually trains).

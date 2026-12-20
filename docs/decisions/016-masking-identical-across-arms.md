@@ -1,0 +1,5 @@
+# 016 - Both arms mask the same genes; Arm A uses BERT's 80/10/10, Arm B hides the value
+Date: 2026-12-20
+Decision: For cell c at step s, an RNG seeded by (seed, s, c) chooses max(1, round(0.15 n)) of the cell's n genes in token-id order; Arm A replaces 80% of those positions with <mask>, 10% with a random gene, 10% unchanged, labelling the original token; Arm B keeps the gene id and replaces the value with the <mask> value, labelling the original bin.
+Why: CLAUDE.md requires identical data order and masking across arms, and seeding by (seed, step, cell) in a canonical gene order makes the two arms mask the same genes in separate runs without sharing state; 80/10/10 is Geneformer's inherited BERT collator, and hiding only the value is scGPT's objective.
+Alternative rejected: Masking positions rather than genes (Arm A's position i and Arm B's position i are different genes, so the arms would train on different targets); sampling masks from the global RNG (not reproducible after a resume).
