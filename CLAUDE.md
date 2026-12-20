@@ -26,10 +26,12 @@ state-of-the-art. A null result is a successful outcome; not finishing is the on
    cross-arm loss comparison is invalid. Comparison happens only through frozen linear probes on
    identical downstream tasks. See SPEC.md section 3.
 
-4. **The owner writes the attention implementation (M1).** Do not implement multi-head attention.
-   Scaffold around it, write the equivalence test against `nn.MultiheadAttention`, leave the
-   implementation body as `raise NotImplementedError` with a docstring describing the expected
-   shapes. This is the highest-value learning step in the project and it is reserved.
+4. ~~**The owner writes the attention implementation (M1).**~~ **Lifted 2026-12-20 by the owner;
+   see `docs/decisions/022-attention-implemented-by-agent.md`.** `src/scenc/attention.py` is
+   implemented and proven against `nn.MultiheadAttention` by `tests/test_attention.py`. The rule
+   stood until then, so the history and ADR 009 refer to a reserved stub. Do not reintroduce the
+   stub; if the owner wants to redo the exercise, revert the body and restore the RESERVED markers
+   in that test.
 
 5. **Gene medians and splits come from the training split only.** Computing them over the full
    dataset leaks into the probes. There must be a test asserting this.

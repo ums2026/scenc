@@ -71,7 +71,17 @@ def test_label_leakage_is_caught(tmp_path, torch_attention, monkeypatch):
     assert report["arms"]["B"]["leak_suspected"] and not report["arms"]["A"]["leak_suspected"]
 
 
-def test_main_halts_while_attention_is_unimplemented(tmp_path, capsys):
+def test_main_halts_when_the_model_cannot_run(tmp_path, capsys, monkeypatch):
+    """A NotImplementedError anywhere in the model must stop the gate, not crash past it.
+
+    Until 2026-12-20 this was the real state of the repo: attention.forward raised, so the gate
+    could not run at all (ADR 009). It is kept because exit 2 must stay distinct from exit 1,
+    a model that runs but fails to memorize.
+    """
+    def unbuildable(*args, **kwargs):
+        raise NotImplementedError("attention forward is a stub")
+
+    monkeypatch.setattr(pilot, "build_model", unbuildable)
     cfg_path = tmp_path / "pilot.json"
     cfg_path.write_text(json.dumps(_workspace(tmp_path)))
     assert pilot.main([str(cfg_path)]) == pilot.EXIT_NOT_RUNNABLE

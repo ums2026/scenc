@@ -1,10 +1,7 @@
 """M1 equivalence test: the hand-written MultiHeadAttention must match nn.MultiheadAttention.
 
-Every test that calls forward() carries RESERVED: a strict xfail that only tolerates
-NotImplementedError. So, while the body is the stub, CI stays green; an implementation that is
-wrong fails loudly (any other error, or a mismatch, is a real failure); and once the
-implementation is right, strict mode turns the pass into a failure that says "delete the
-RESERVED marker". See docs/decisions/009-attention-test-strict-xfail.md.
+These ran as strict xfails while the forward pass was a stub (ADR 009). The implementation landed
+on 2026-12-20 (ADR 022), so the RESERVED markers are gone and every test below runs for real.
 """
 
 import pytest
@@ -13,12 +10,6 @@ import torch.nn.functional as F
 from torch import nn
 
 from scenc.attention import MultiHeadAttention
-
-RESERVED = pytest.mark.xfail(
-    raises=NotImplementedError,
-    strict=True,
-    reason="M1 attention is reserved for the owner; delete RESERVED once forward() is written",
-)
 
 # (batch, seq_len, embed_dim, num_heads). The last row is the SPEC.md section 4 configuration.
 SHAPES = [(1, 1, 8, 1), (2, 5, 8, 2), (3, 7, 12, 3), (2, 16, 32, 4), (2, 512, 256, 4)]
@@ -59,7 +50,7 @@ def _tol(dtype):
     return {"rtol": 1e-10, "atol": 1e-10} if dtype == torch.float64 else {"rtol": 1e-5, "atol": 1e-5}
 
 
-# --- scaffolding: runs today, no forward() needed --------------------------------------------
+# --- construction and weight copying ---------------------------------------------------------
 
 
 def test_rejects_embed_dim_not_divisible_by_heads():
@@ -88,10 +79,9 @@ def test_load_from_torch_copies_every_weight():
     assert torch.equal(mine.out_proj.bias, ref.out_proj.bias)
 
 
-# --- equivalence: needs the owner's forward() -------------------------------------------------
+# --- equivalence with nn.MultiheadAttention ---------------------------------------------------
 
 
-@RESERVED
 @pytest.mark.parametrize("batch,seq_len,embed_dim,num_heads", SHAPES)
 def test_output_shapes(batch, seq_len, embed_dim, num_heads):
     _, mine = _pair(embed_dim, num_heads, dtype=torch.float32)
@@ -100,7 +90,6 @@ def test_output_shapes(batch, seq_len, embed_dim, num_heads):
     assert weights.shape == (batch, num_heads, seq_len, seq_len)
 
 
-@RESERVED
 @pytest.mark.parametrize("dtype", [torch.float64, torch.float32])
 @pytest.mark.parametrize("batch,seq_len,embed_dim,num_heads", SHAPES)
 def test_matches_torch(batch, seq_len, embed_dim, num_heads, dtype):
@@ -112,7 +101,6 @@ def test_matches_torch(batch, seq_len, embed_dim, num_heads, dtype):
     torch.testing.assert_close(w, want_w, **_tol(dtype))
 
 
-@RESERVED
 @pytest.mark.parametrize("batch,seq_len,embed_dim,num_heads", SHAPES[1:])
 def test_matches_torch_with_key_padding_mask(batch, seq_len, embed_dim, num_heads):
     ref, mine = _pair(embed_dim, num_heads)
@@ -124,7 +112,6 @@ def test_matches_torch_with_key_padding_mask(batch, seq_len, embed_dim, num_head
     torch.testing.assert_close(w, want_w, **_tol(torch.float64))
 
 
-@RESERVED
 def test_weights_are_distributions_with_zero_on_padding():
     _, mine = _pair(16, 4)
     mask = _padding_mask(3, 9)
@@ -134,7 +121,6 @@ def test_weights_are_distributions_with_zero_on_padding():
     assert (w.masked_select(mask[:, None, None, :].expand_as(w)) == 0).all()
 
 
-@RESERVED
 def test_padding_content_cannot_leak_into_real_tokens():
     """Appending padded positions full of garbage must not change outputs at real positions.
 
@@ -151,7 +137,6 @@ def test_padding_content_cannot_leak_into_real_tokens():
     torch.testing.assert_close(out_long[:, :6], out_short, **_tol(torch.float64))
 
 
-@RESERVED
 def test_gradients_match_torch():
     ref, mine = _pair(32, 4)
     x_ref = torch.randn(2, 11, 32, dtype=torch.float64, requires_grad=True)
@@ -171,21 +156,18 @@ def test_gradients_match_torch():
                                **_tol(torch.float64))
 
 
-@RESERVED
 def test_no_bias_variant_matches_torch():
     ref, mine = _pair(16, 2, bias=False)
     x = torch.randn(2, 5, 16, dtype=torch.float64)
     torch.testing.assert_close(mine(x)[0], _ref(ref, x)[0], **_tol(torch.float64))
 
 
-@RESERVED
 def test_dropout_is_off_in_eval_mode():
     ref, mine = _pair(16, 4, dropout=0.5)
     x = torch.randn(2, 5, 16, dtype=torch.float64)
     torch.testing.assert_close(mine(x)[0], _ref(ref, x)[0], **_tol(torch.float64))
 
 
-@RESERVED
 def test_dropout_is_on_in_train_mode():
     _, mine = _pair(16, 4, dropout=0.5)
     x = torch.randn(2, 5, 16, dtype=torch.float64)
@@ -195,7 +177,6 @@ def test_dropout_is_on_in_train_mode():
     assert not torch.allclose(mine(x)[0], eval_out)
 
 
-@RESERVED
 def test_hand_written_not_delegated(monkeypatch):
     """forward() must not call PyTorch's attention kernels: that is the point of M1."""
 

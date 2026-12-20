@@ -1,10 +1,9 @@
 """Trunk wiring tests (M1).
 
-The trunk's default attention is the owner's hand-written module, which is reserved. To test the
-trunk's own wiring now, most tests build it with TorchAttention, a thin adapter that gives
-nn.MultiheadAttention the same interface. TorchAttention lives here in tests/ only; it is not a
-replacement for M1. The one test that uses the owner's module is RESERVED (strict xfail) like
-tests/test_attention.py.
+Most tests build the trunk with TorchAttention, a thin adapter that gives nn.MultiheadAttention
+the same interface, so a failure here points at the trunk's wiring rather than at attention;
+tests/test_attention.py is what proves the hand-written attention itself. The last test runs the
+whole trunk on the real MultiHeadAttention.
 """
 
 import pytest
@@ -14,11 +13,6 @@ from torch import nn
 from scenc.attention import MultiHeadAttention
 from scenc.trunk import TransformerBlock, Trunk, TrunkConfig
 
-RESERVED = pytest.mark.xfail(
-    raises=NotImplementedError,
-    strict=True,
-    reason="M1 attention is reserved for the owner; delete RESERVED once forward() is written",
-)
 TOL = {"rtol": 1e-10, "atol": 1e-10}
 SMALL = TrunkConfig(n_layers=3, d_model=32, n_heads=4, d_ff=64)
 
@@ -142,10 +136,9 @@ def test_config_roundtrip():
     assert TrunkConfig(**TrunkConfig().to_dict()) == TrunkConfig()
 
 
-@RESERVED
 @pytest.mark.parametrize("norm_first", [False, True])
 def test_hand_written_trunk_matches_torch_transformer_encoder(norm_first):
-    """End to end with the owner's attention: the whole trunk equals nn.TransformerEncoder."""
+    """End to end with the hand-written attention: the trunk equals nn.TransformerEncoder."""
     cfg = TrunkConfig(**{**SMALL.to_dict(), "norm_first": norm_first})
     ref, trunk = _matching_pair(cfg, attention_cls=MultiHeadAttention)
     x = torch.randn(3, 9, cfg.d_model, dtype=torch.float64)

@@ -1,18 +1,22 @@
-"""Hand-written multi-head self-attention (M1). THE FORWARD PASS IS RESERVED FOR THE OWNER.
+"""Hand-written multi-head self-attention (M1).
 
-SPEC.md section 4 and CLAUDE.md rule 4: implement this by hand, with no nn.MultiheadAttention,
-no nn.TransformerEncoder and no F.scaled_dot_product_attention, then prove it matches
-nn.MultiheadAttention with tests/test_attention.py. Only after that passes may the long runs swap
-in the optimized PyTorch kernel.
+SPEC.md section 4: written by hand, with no nn.MultiheadAttention, no nn.TransformerEncoder and
+no F.scaled_dot_product_attention, and proven to match nn.MultiheadAttention by
+tests/test_attention.py. Only once that passed may the long runs swap in the optimized kernel.
 
-What is scaffolded here: the constructor and the parameter layout. The layout is fixed because
-the equivalence test copies nn.MultiheadAttention's weights into these four nn.Linear layers
-(see `load_from_torch`). What is left: `forward`.
+CLAUDE.md rule 4 reserved this body for the owner; the owner lifted that rule on 2026-12-20 and
+asked for it to be written here. See docs/decisions/022-attention-implemented-by-agent.md.
+
+The parameter layout is fixed because the equivalence test copies nn.MultiheadAttention's weights
+into these four nn.Linear layers (see `load_from_torch`).
 """
 
 from __future__ import annotations
 
+import math
+
 import torch
+import torch.nn.functional as F
 from torch import nn
 
 
@@ -79,11 +83,41 @@ class MultiHeadAttention(nn.Module):
         Padding positions as *queries* still produce an output row (they attend to the
         non-padding keys); downstream code ignores those rows. nn.MultiheadAttention does the
         same, and the test compares every row.
+
+        A sequence that is padding at every position would make softmax divide by zero and give
+        NaN. The caller guarantees at least one real token (scenc.embed.assert_padding_excluded);
+        nn.MultiheadAttention has the same behaviour.
         """
-        raise NotImplementedError(
-            "M1 is reserved for the owner (CLAUDE.md rule 4). Implement multi-head attention here, "
-            "then run: pytest tests/test_attention.py"
-        )
+        batch, seq_len, _ = x.shape
+        heads, head_dim = self.num_heads, self.head_dim
+
+        def split_heads(proj: nn.Linear) -> torch.Tensor:
+            # (B, L, D) -> (B, L, H, d) -> (B, H, L, d): each head gets a contiguous slice of D,
+            # which is the slicing nn.MultiheadAttention's fused projection also uses.
+            return proj(x).view(batch, seq_len, heads, head_dim).transpose(1, 2)
+
+        q, k, v = split_heads(self.q_proj), split_heads(self.k_proj), split_heads(self.v_proj)
+
+        # Scale the queries before the product, as nn.MultiheadAttention does, so the two agree
+        # to floating-point rounding rather than merely to tolerance.
+        q = q / math.sqrt(head_dim)
+        scores = q @ k.transpose(-2, -1)  # (B, H, L, L)
+
+        if key_padding_mask is not None:
+            if key_padding_mask.shape != (batch, seq_len):
+                raise ValueError(
+                    f"key_padding_mask must be {(batch, seq_len)}, got {tuple(key_padding_mask.shape)}"
+                )
+            # (B, L) -> (B, 1, 1, L): the same keys are hidden from every head and every query.
+            # -inf becomes exactly 0 after softmax, so padding gets no weight at all.
+            scores = scores.masked_fill(key_padding_mask[:, None, None, :], float("-inf"))
+
+        weights = torch.softmax(scores, dim=-1)
+        # Dropout applies to the weights used for the output; the returned weights are the
+        # distribution before dropout, which is what nn.MultiheadAttention reports.
+        attended = F.dropout(weights, p=self.dropout, training=self.training) @ v  # (B, H, L, d)
+        merged = attended.transpose(1, 2).reshape(batch, seq_len, self.embed_dim)
+        return self.out_proj(merged), weights
 
     @torch.no_grad()
     def load_from_torch(self, ref: nn.MultiheadAttention) -> MultiHeadAttention:
