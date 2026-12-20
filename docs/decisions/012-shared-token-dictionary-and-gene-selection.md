@@ -1,0 +1,5 @@
+# 012 - One token dictionary and identical genes per cell for both arms
+Date: 2026-12-20
+Decision: Token ids are 0 <pad>, 1 <mask>, 2 <cls>, then the genes with a training median in vocabulary order; both arms start with <cls> and keep the same genes per cell, namely the top seq_len - 1 by Geneformer's median-normalized expression (ties by token id); Arm A keeps them in that order, Arm B sorted by token id. Arrays are int32 (int16 for Arm B values), padded with 0, saved as .npy under data/.
+Why: SPEC requires the same gene set and truncation; choosing genes once and sharing them means the arms see exactly the same gene identities per cell, so any probe difference comes from how magnitude is encoded, not from which genes were seen; <cls> in both leaves the pooling choice open for M6.
+Alternative rejected: scGPT's random gene subsampling per epoch for Arm B (different genes per arm, varying across epochs); genes without a training median in Arm B (Arm A cannot rank them, breaking "same gene set").

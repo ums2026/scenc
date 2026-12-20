@@ -1,4 +1,4 @@
-"""M0b data preparation: download, vocabulary, splits, gene medians. Driven entirely by a config file.
+"""Data preparation (M0b + M2): download, vocabulary, splits, gene medians, tokens. Config-driven.
 
     python -m scenc.prepare configs/data.json
 
@@ -21,6 +21,7 @@ import scipy.sparse as sp
 
 from scenc import medians as med
 from scenc import splits as spl
+from scenc import tokenizer as tok
 from scenc import vocab as voc
 
 CENSUS_H5AD_URL = (
@@ -152,8 +153,52 @@ def run(cfg: dict) -> dict:
             "delete the medians and rerun so they come from the current training split"
         )
     report["genes_with_median"] = len(stored["medians"])
+
+    report["tokens"] = tokenize_step(
+        cfg, tissue_dir, genes, stored["medians"], counts, all_genes, total_counts,
+        sha256_file(med_path),
+    )
     (tissue_dir / "prepare_report.json").write_text(json.dumps(report, indent=2) + "\n")
     return report
+
+
+def tokenize_step(cfg, tissue_dir, vocab, medians, counts, all_genes, total_counts, med_sha):
+    """Tokenize every cell (all splits, with train-only medians) for both arms, once."""
+    tcfg = tok.TokenizerConfig(
+        seq_len=cfg["tokenizer"]["seq_len"], n_bins=cfg["tokenizer"]["n_bins"],
+        target_sum=cfg["target_sum"], seed=cfg["seed"],
+    )
+    out = tissue_dir / "tokens"
+    meta_path = out / "tokens_meta.json"
+    meta = {"tokenizer": tcfg.to_dict(), "gene_medians_sha256": med_sha, "excluded_genes": []}
+    if meta_path.exists():
+        stored = json.loads(meta_path.read_text())
+        if {k: stored[k] for k in meta} != meta:
+            raise RuntimeError(
+                f"{out} was built from different medians or tokenizer settings; delete it and rerun"
+            )
+        return stored["summary"]
+
+    td = tok.GeneTokenDict.from_medians(vocab, medians)
+    col = {g: i for i, g in enumerate(all_genes)}
+    sub = counts[:, [col[g] for g in td.genes]]
+    med_arr = np.array([medians[g] for g in td.genes])
+    arrays = tok.tokenize_matrix(sub, total_counts, med_arr, tcfg, out_dir=out)
+    td.save(out / "token_dictionary.json")
+
+    lengths = arrays["lengths"]
+    expressed = np.diff(sp.csr_matrix(sub).indptr)
+    summary = {
+        "n_cells": len(lengths),
+        "vocab_size_with_specials": len(td),
+        "genes_per_cell_median": float(np.median(expressed)),
+        "seq_len_median": float(np.median(lengths)),
+        "frac_cells_truncated": float(np.mean(expressed > tcfg.seq_len - 1)),
+        "frac_expressed_genes_kept": float(np.sum(lengths - 1) / max(1, np.sum(expressed))),
+        "cells_with_no_expressed_gene": int(np.sum(lengths == 1)),
+    }
+    meta_path.write_text(json.dumps({**meta, "summary": summary}, indent=2) + "\n")
+    return summary
 
 
 def main(argv: list[str] | None = None) -> int:

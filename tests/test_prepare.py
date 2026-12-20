@@ -13,6 +13,7 @@ import scipy.sparse as sp
 from scenc import prepare
 from scenc.medians import read_medians
 from scenc.splits import read_splits
+from scenc.tokenizer import GeneTokenDict, decode_arm_a, decode_arm_b
 from scenc.vocab import GENES_MEMBER
 
 PC = [f"ENSG{i:011d}" for i in range(6)]
@@ -52,6 +53,7 @@ def _setup(tmp_path, raw_in_raw=True):
         "label_key": "cell_type",
         "split_fractions": {"train": 0.8, "val": 0.1, "test": 0.1},
         "target_sum": 10000,
+        "tokenizer": {"seq_len": 4, "n_bins": 11},
         "gene_reference": {"url": "https://example.invalid/ref.whl", "sha256": None,
                            "member": GENES_MEMBER},
         "dataset": {"name": "toy", "census_release": "x", "dataset_id": "toy"},
@@ -128,3 +130,26 @@ def test_report_written(tmp_path):
     prepare.run(cfg)
     rep = json.loads((tmp_path / "data" / "toy" / "prepare_report.json").read_text())
     assert rep["genes_with_median"] == len(PC)
+
+
+def test_tokens_written_for_both_arms(tmp_path):
+    cfg, _, _ = _setup(tmp_path)
+    report = prepare.run(cfg)
+    tokdir = tmp_path / "data" / "toy" / "tokens"
+    td = GeneTokenDict.load(tokdir / "token_dictionary.json")
+    assert td.genes == PC  # genes with a training median, in vocabulary order
+    a = np.load(tokdir / "arm_a_tokens.npy")
+    bg, bv = np.load(tokdir / "arm_b_genes.npy"), np.load(tokdir / "arm_b_values.npy")
+    assert a.shape == bg.shape == bv.shape == (300, 4)
+    for i in range(300):
+        assert set(decode_arm_a(a[i], td)) == set(decode_arm_b(bg[i], bv[i], td))
+    assert report["tokens"]["n_cells"] == 300
+    assert report["tokens"]["frac_cells_truncated"] > 0.9  # 6 genes, room for 3
+
+
+def test_stale_tokens_are_refused(tmp_path):
+    cfg, _, _ = _setup(tmp_path)
+    prepare.run(cfg)
+    cfg["tokenizer"]["n_bins"] = 21
+    with pytest.raises(RuntimeError, match="different medians or tokenizer settings"):
+        prepare.run(cfg)

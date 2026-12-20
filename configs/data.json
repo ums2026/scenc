@@ -2,12 +2,20 @@
   "seed": 0,
   "data_dir": "data",
   "label_key": "cell_type",
-  "split_fractions": {"train": 0.8, "val": 0.1, "test": 0.1},
+  "split_fractions": {
+    "train": 0.8,
+    "val": 0.1,
+    "test": 0.1
+  },
   "target_sum": 10000,
   "gene_reference": {
     "url": "https://files.pythonhosted.org/packages/46/b2/fa6f40aadb5fc8f9b3c174fd24dbe6c2dbada51c53c052787f82b48e072b/cellxgene_schema-5.2.3-py3-none-any.whl",
     "sha256": "5cd56f8f56724e0143f9c9c639d0189cb733a2bef7961723b05af0a88004e043",
     "member": "cellxgene_schema/gencode_files/genes_homo_sapiens.csv.gz"
+  },
+  "tokenizer": {
+    "seq_len": 512,
+    "n_bins": 51
   },
   "dataset": {
     "name": "ts_liver",
@@ -15,6 +23,8 @@
     "census_release": "2025-01-30",
     "dataset_id": "6d41668c-168c-4500-b06a-4674ccf3e19d",
     "sha256": "8f6d57edb1821b55e67bd7bb9a15c685bc7f21404f4505b082a9458fdf748546",
-    "assays": ["10x 3' v3"]
+    "assays": [
+      "10x 3' v3"
+    ]
   }
 }
