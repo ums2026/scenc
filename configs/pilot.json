@@ -1,7 +1,15 @@
 {
   "data_config": "configs/data.json",
   "out_dir": "runs/pilot",
-  "trunk": {"n_layers": 6, "d_model": 256, "n_heads": 4, "d_ff": 512, "dropout": 0.0, "norm_first": false},
+  "device": "auto",
+  "trunk": {
+    "n_layers": 6,
+    "d_model": 256,
+    "n_heads": 4,
+    "d_ff": 512,
+    "dropout": 0.0,
+    "norm_first": false
+  },
   "overfit": {
     "n_cells": 100,
     "seq_len": 64,

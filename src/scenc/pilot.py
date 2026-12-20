@@ -41,8 +41,16 @@ def training_rows(split_path: Path, n: int) -> np.ndarray:
     return rows
 
 
+def resolve_device(name: str | None) -> str:
+    """'auto' (or None) picks cuda when available, else cpu."""
+    if name in (None, "auto"):
+        return "cuda" if torch.cuda.is_available() else "cpu"
+    return name
+
+
 def overfit_arm(arm: str, data: TokenData, vocab_size: int, model_seq_len: int, n_bins: int,
-                trunk: TrunkConfig, oc: dict, out_dir: Path, attention_cls=None) -> dict:
+                trunk: TrunkConfig, oc: dict, out_dir: Path, attention_cls=None,
+                device: str = "cpu") -> dict:
     torch.manual_seed(oc["seed"])
     kwargs = {} if attention_cls is None else {"attention_cls": attention_cls}
     model = build_model(arm, vocab_size, model_seq_len, n_bins, trunk, **kwargs)
@@ -54,9 +62,9 @@ def overfit_arm(arm: str, data: TokenData, vocab_size: int, model_seq_len: int, 
         stop_below=oc["threshold"],
     )
     (out_dir / f"overfit_arm_{arm}.jsonl").unlink(missing_ok=True)
-    history = train(model, data, cfg, vocab_size)
+    history = train(model, data, cfg, vocab_size, device=device)
     final = history[-1]
-    fresh = fresh_mask_loss(model, data, cfg, vocab_size)
+    fresh = fresh_mask_loss(model, data, cfg, vocab_size, device)
     memorized = final["loss"] < oc["threshold"]
     leak_suspected = fresh < LEAK_FACTOR * oc["threshold"]
     return {"arm": arm, "passed": memorized and not leak_suspected,
@@ -67,7 +75,8 @@ def overfit_arm(arm: str, data: TokenData, vocab_size: int, model_seq_len: int, 
 
 
 @torch.no_grad()
-def fresh_mask_loss(model, data: TokenData, cfg: TrainConfig, vocab_size: int) -> float:
+def fresh_mask_loss(model, data: TokenData, cfg: TrainConfig, vocab_size: int,
+                    device: str = "cpu") -> float:
     """Loss on the same cells with masks it never trained on (mask step 1, not 0).
 
     A model that memorized its fixed masks does badly here. A model that still scores near zero
@@ -76,7 +85,7 @@ def fresh_mask_loss(model, data: TokenData, cfg: TrainConfig, vocab_size: int) -
     model.eval()
     rows = np.arange(len(data))
     batch = make_batch(model.arm, data, rows, 1, cfg, vocab_size, getattr(model, "mask_value", -1))
-    return masked_loss(model, batch).item()
+    return masked_loss(model, {k: v.to(device) for k, v in batch.items()}).item()
 
 
 def run(pilot_cfg: dict, attention_cls=None) -> tuple[int, dict]:
@@ -93,11 +102,12 @@ def run(pilot_cfg: dict, attention_cls=None) -> tuple[int, dict]:
     out_dir = Path(pilot_cfg["out_dir"])
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    report = {"config": pilot_cfg, "arms": {}}
+    device = resolve_device(pilot_cfg.get("device"))
+    report = {"config": pilot_cfg, "device": device, "arms": {}}
     for arm in ("A", "B"):
         report["arms"][arm] = overfit_arm(
             arm, data, vocab_size, meta["tokenizer"]["seq_len"], meta["tokenizer"]["n_bins"],
-            trunk, oc, out_dir, attention_cls,
+            trunk, oc, out_dir, attention_cls, device,
         )
     (out_dir / "overfit_report.json").write_text(json.dumps(report, indent=2) + "\n")
     ok = all(r["passed"] for r in report["arms"].values())
@@ -115,6 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"OVERFIT CHECK CANNOT RUN: {e}", file=sys.stderr)
         print("M3 gate NOT passed. Do not start M4.", file=sys.stderr)
         return EXIT_NOT_RUNNABLE
+    print(f"device: {report['device']}")
     for arm, r in report["arms"].items():
         verdict = "PASS" if r["passed"] else "FAIL"
         print(f"arm {arm}: {verdict}  loss {r['first_loss']:.3f} -> {r['final_loss']:.4f} "
