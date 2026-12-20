@@ -1,0 +1,5 @@
+# 014 - Keep the two arms as designed, although scGPT-style binning is also a within-cell ordering
+Date: 2026-12-20
+Decision: Keep Arm A (Geneformer rank) and Arm B (scGPT adaptive bins) as the only arms; read SPEC section 3's Probe 2 line "if Arm A matches Arm B here, something is wrong with the tokenizer" as no longer diagnostic, because equal-proportion per-cell bins are within-cell quantiles and both arms are invariant to scaling a cell's counts (tests/test_tokenizer.py).
+Why: The experiment's value is testing the two real designs the field uses (owner's decision); what differs is gene-median-normalized fine rank carried by position (A) versus raw-count coarse quantile carried as a value (B), so a Probe 2 tie is a legitimate result, and the write-up must say the comparison is between two orderings, not ordering versus absolute magnitude.
+Alternative rejected: A third arm with fixed-width bins on log-normalized expression, which would test absolute magnitude directly but adds a training run and departs from the designs being compared.
