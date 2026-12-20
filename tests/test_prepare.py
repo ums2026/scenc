@@ -145,6 +145,10 @@ def test_tokens_written_for_both_arms(tmp_path):
         assert set(decode_arm_a(a[i], td)) == set(decode_arm_b(bg[i], bv[i], td))
     assert report["tokens"]["n_cells"] == 300
     assert report["tokens"]["frac_cells_truncated"] > 0.9  # 6 genes, room for 3
+    # ADR 021: pretraining keeps probe 2's held-out genes; only the probe re-tokenizes without
+    # them. If this ever becomes non-empty, the token arrays must be rebuilt before M4.
+    meta = json.loads((tokdir / "tokens_meta.json").read_text())
+    assert meta["excluded_genes"] == []
 
 
 def test_stale_tokens_are_refused(tmp_path):

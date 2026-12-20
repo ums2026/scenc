@@ -7,7 +7,10 @@ test touches the fitted model.
 
 Probe 1 - cell-type classification, macro-F1 (SPEC: general representation quality).
 Probe 2 - magnitude recovery on held-out genes, mean per-gene Pearson r and R^2. A manipulation
-    check (SPEC section 3), not the headline. The held-out genes must be absent from the input.
+    check (SPEC section 3), not the headline. The held-out genes are absent from the probe's
+    input but were present during pretraining (ADR 021), so this asks whether magnitude survives
+    in the cell embedding, NOT whether the encoder extrapolates to unseen genes. The M7 write-up
+    must state it that way.
 Probe 2b - total counts, reported as SECONDARY ONLY: library size correlates with the number of
     detected genes, which both arms see as sequence length.
 """
