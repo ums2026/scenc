@@ -1,0 +1,20 @@
+{
+  "data_config": "configs/data.json",
+  "gate_report": "runs/pilot/overfit_report.json",
+  "out_dir": "runs/train",
+  "checkpoint_root": null,
+  "device": "auto",
+  "seed": 0,
+  "steps": 20000,
+  "batch_size": 32,
+  "lr": 0.0001,
+  "weight_decay": 0.01,
+  "warmup_steps": 1000,
+  "schedule": "linear",
+  "mask_rate": 0.15,
+  "grad_clip": 1.0,
+  "checkpoint_every": 500,
+  "keep_last": 3,
+  "log_every": 50,
+  "trunk": {"n_layers": 6, "d_model": 256, "n_heads": 4, "d_ff": 512, "dropout": 0.0, "norm_first": false}
+}

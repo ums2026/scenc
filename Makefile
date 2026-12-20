@@ -11,7 +11,7 @@ pilot:
 # M4-M5. Both arms, one config, shared seed. Must assert identical step count, data order and seed,
 # and write runs/<arm>/config.json, before training starts.
 train:
-	@echo "make train: not implemented (M4-M5)" >&2; exit 1
+	python -m scenc.pretrain configs/train.json
 
 # M6. Frozen linear probes + PCA/logreg baselines. Prints the results table.
 probe:
