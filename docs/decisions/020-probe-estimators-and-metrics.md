@@ -1,0 +1,5 @@
+# 020 - Probe estimators, hyperparameter selection and metrics
+Date: 2026-12-20
+Decision: Probe 1 is multinomial logistic regression scored by macro-F1; probe 2 is multi-output ridge scored by mean per-gene Pearson r (R^2 also reported); features are standardized and every estimator is fitted on the training split, its one regularization parameter chosen on val, and reported on test. Total counts is reported as secondary only, flagged in the output.
+Why: SPEC requires a frozen encoder with a linear head only and macro-F1 for cell type; choosing the regularization on val keeps test untouched; per-gene Pearson r is insensitive to each gene's mean and variance, which differ widely across held-out genes, while R^2 would be dominated by the sparsest genes.
+Alternative rejected: A torch linear head trained by gradient descent (adds a learning rate and step budget to tune per representation, and the comparison is about the representation, not the head); cross-validation on train (the splits are fixed on disk and shared with pretraining, so a separate CV scheme would not be the same boundaries).

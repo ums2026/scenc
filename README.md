@@ -27,6 +27,8 @@ pip install -e ".[dev]"
 pytest -m "not gpu"
 ```
 
-Runs are invoked via `make pilot`, `make train` and `make probe` (not implemented yet).
+Runs are invoked via `make pilot` (data + the M3 overfit gate), `make train` (M4/M5, not
+implemented) and `make probe` (probes + PCA/logreg baselines). `notebooks/colab_pilot.ipynb`
+runs the pilot on a Colab GPU with checkpoints on Drive.
 
 This is a learning project, not a product.

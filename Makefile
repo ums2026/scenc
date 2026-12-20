@@ -15,4 +15,4 @@ train:
 
 # M6. Frozen linear probes + PCA/logreg baselines. Prints the results table.
 probe:
-	@echo "make probe: not implemented (M6)" >&2; exit 1
+	python -m scenc.probe configs/probe.json

@@ -88,6 +88,50 @@ def build_vocab(cfg: dict, data_dir: Path) -> list[str]:
     return genes
 
 
+def load_dataset(cfg: dict, h5ad: Path) -> dict:
+    """Read the h5ad, apply the assay filter, and return raw counts with aligned metadata.
+
+    Shared by prepare and the probe baselines so both see exactly the same cells in the same
+    order as the splits and the token arrays.
+    """
+    import anndata  # imported late: heavy, and not needed for the vocab step
+
+    adata = anndata.read_h5ad(h5ad)
+    n_in_file = adata.n_obs
+    assays = cfg["dataset"].get("assays")
+    if assays:  # docs/decisions/006-single-assay-10x-3prime-v3.md
+        unknown = set(assays) - set(adata.obs["assay"].astype(str))
+        if unknown:
+            raise ValueError(f"assays not present in dataset: {sorted(unknown)}")
+        adata = adata[adata.obs["assay"].astype(str).isin(assays)].copy()
+    counts, genes = raw_counts(adata)
+    return {
+        "counts": counts,
+        "genes": genes,
+        # Depth over every measured gene, before restricting to the vocabulary.
+        "total_counts": np.asarray(counts.sum(axis=1)).ravel(),
+        "cell_ids": list(adata.obs_names),
+        "labels": adata.obs[cfg["label_key"]].astype(str).tolist(),
+        "n_cells_in_file": n_in_file,
+        "assays_kept": list(assays) if assays else None,
+    }
+
+
+def dataset_paths(cfg: dict) -> dict:
+    """Where prepare's outputs live, for consumers such as the probes."""
+    data_dir = Path(cfg["data_dir"])
+    tissue = data_dir / cfg["dataset"]["name"]
+    return {
+        "data_dir": data_dir,
+        "tissue_dir": tissue,
+        "h5ad": data_dir / "raw" / f"{cfg['dataset']['dataset_id']}.h5ad",
+        "splits": tissue / "splits" / "splits.tsv",
+        "medians": tissue / "gene_medians.json",
+        "tokens": tissue / "tokens",
+        "vocab": data_dir / "vocab" / "protein_coding_genes.txt",
+    }
+
+
 def run(cfg: dict) -> dict:
     data_dir = Path(cfg["data_dir"])
     ds = cfg["dataset"]
@@ -101,22 +145,12 @@ def run(cfg: dict) -> dict:
     h5ad = download(url, data_dir / "raw" / f"{ds['dataset_id']}.h5ad", ds.get("sha256"))
     report["h5ad"] = {"path": str(h5ad), "bytes": h5ad.stat().st_size, "sha256": sha256_file(h5ad)}
 
-    import anndata  # imported late: heavy, and not needed for the vocab step
-
-    adata = anndata.read_h5ad(h5ad)
-    report["n_cells_in_file"] = adata.n_obs
-    assays = ds.get("assays")
-    if assays:  # docs/decisions/006-single-assay-10x-3prime-v3.md
-        unknown = set(assays) - set(adata.obs["assay"].astype(str))
-        if unknown:
-            raise ValueError(f"assays not present in dataset: {sorted(unknown)}")
-        adata = adata[adata.obs["assay"].astype(str).isin(assays)].copy()
-        report["assays_kept"] = list(assays)
-    counts, all_genes = raw_counts(adata)
-    # Depth over every measured gene, before restricting to the vocabulary.
-    total_counts = np.asarray(counts.sum(axis=1)).ravel()
-    cell_ids = list(adata.obs_names)
-    labels = adata.obs[cfg["label_key"]].astype(str).tolist()
+    loaded = load_dataset(cfg, h5ad)
+    counts, all_genes = loaded["counts"], loaded["genes"]
+    total_counts, cell_ids, labels = loaded["total_counts"], loaded["cell_ids"], loaded["labels"]
+    report["n_cells_in_file"] = loaded["n_cells_in_file"]
+    if loaded["assays_kept"] is not None:
+        report["assays_kept"] = loaded["assays_kept"]
     report["n_cells"] = len(cell_ids)
     report["n_labels"] = len(set(labels))
 

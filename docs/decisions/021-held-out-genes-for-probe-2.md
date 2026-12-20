@@ -1,0 +1,5 @@
+# 021 - Probe 2's held-out genes: chosen from train, removed at probe time, not during pretraining
+Date: 2026-12-20
+Decision: 50 genes detected in 5-50% of TRAINING cells are sampled with a fixed seed, written to runs/probe/held_out_genes.json, and excluded from both arms' inputs by re-tokenizing with the tokenizer's `exclude` mask; pretraining still sees them.
+Why: CLAUDE.md rule 5 forbids choosing them with val/test data; SPEC section 3 requires them to be absent from the input "before tokenization" for both arms, which the second tokenization gives; the detection band avoids genes that are near-constant (no signal to recover) or ubiquitous (predictable from depth alone).
+Alternative rejected: Excluding them from pretraining too, which would answer a different question (whether the encoder can extrapolate to genes it has never seen) and requires rebuilding the token arrays before M4; this reading is a deliberate choice and should be revisited if the write-up needs the stronger claim.

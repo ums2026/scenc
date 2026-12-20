@@ -1,0 +1,12 @@
+{
+  "data_config": "configs/data.json",
+  "out_dir": "runs/probe",
+  "device": "auto",
+  "pooling": "mean",
+  "batch_size": 64,
+  "pca_components": 50,
+  "n_hvg": 2000,
+  "trunk": {"n_layers": 6, "d_model": 256, "n_heads": 4, "d_ff": 512, "dropout": 0.0, "norm_first": false},
+  "held_out_genes": {"n_genes": 50, "min_detected_frac": 0.05, "max_detected_frac": 0.5, "seed": 0},
+  "checkpoints": {"A": "checkpoints/arm_A/latest.pt", "B": "checkpoints/arm_B/latest.pt"}
+}
